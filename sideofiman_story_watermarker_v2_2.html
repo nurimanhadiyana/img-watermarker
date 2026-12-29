@@ -1,0 +1,1381 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>@sideofiman — Story Watermarker</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Barlow Condensed for crisp watermark -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;500;600&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <!-- JSZip untuk Download Semua (ZIP) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            wm: ['"Barlow Condensed"', 'Inter', 'sans-serif'],
+          },
+          colors: {
+            studio: {
+              bg: '#0c0c0e',
+              panel: '#141417',
+              card: '#1b1b20',
+              border: '#27272e',
+              accent: '#e8b954', // warm matte amber
+            },
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    /* Custom scrollbar ala darkroom */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #141417;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #32323a;
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #484854;
+    }
+
+    /* Custom range slider */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 4px;
+      background: #2c2c34;
+      border-radius: 999px;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      background: #e8b954;
+      border-radius: 50%;
+      margin-top: -5px;
+      box-shadow: 0 0 0 2px #141417;
+      transition: transform 0.12s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+
+    /* Checkerboard subtle behind canvas preview */
+    .canvas-stage {
+      background-image: radial-gradient(#232329 1px, transparent 1px);
+      background-size: 18px 18px;
+    }
+  </style>
+</head>
+<body class="bg-studio-bg text-zinc-100 font-sans antialiased min-h-screen flex flex-col selection:bg-studio-accent/30 selection:text-white">
+
+  <!-- Toast Notification Container (Menggantikan alert()) -->
+  <div id="toastContainer" class="fixed top-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Header -->
+  <header class="border-b border-studio-border bg-studio-panel/80 backdrop-blur-md sticky top-0 z-30">
+    <div class="max-w-[1440px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-8 h-8 rounded-lg bg-studio-accent/15 border border-studio-accent/30 flex items-center justify-center text-studio-accent shrink-0">
+          <i data-lucide="aperture" class="w-4 h-4"></i>
+        </div>
+        <div class="truncate">
+          <h1 class="text-sm sm:text-base font-semibold tracking-tight leading-none text-white flex items-center gap-2">
+            <span>@sideofiman <span class="text-zinc-400 font-normal">Watermarker</span></span>
+            <span class="px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded bg-studio-accent/20 text-studio-accent border border-studio-accent/40">v2.2</span>
+          </h1>
+          <p class="text-[11px] text-zinc-500 mt-0.5 hidden sm:block">Auto-rotate 90° CW sesuai orientasi ratio • Export siap sosmed</p>
+        </div>
+      </div>
+
+      <!-- Ratio Toggle & Quick Upload -->
+      <div class="flex items-center gap-2 shrink-0 min-w-0">
+        <div id="desktopRatioTabs" class="hidden md:flex items-center bg-studio-bg border border-studio-border rounded-lg p-1 overflow-x-auto max-w-[56vw] lg:max-w-none gap-1.5">
+          <!-- Group: Portrait -->
+          <div class="flex items-center gap-0.5 shrink-0">
+            <span class="text-[9px] font-semibold uppercase tracking-wider text-zinc-500 px-1.5 select-none">Portrait</span>
+            <button type="button" data-ratio="9:16" onclick="setRatio('9:16')" class="ratio-tab px-2.5 py-1 text-xs font-medium rounded-md transition whitespace-nowrap cursor-pointer">9:16 Story</button>
+            <button type="button" data-ratio="2:3" onclick="setRatio('2:3')" class="ratio-tab px-2.5 py-1 text-xs font-medium rounded-md transition whitespace-nowrap cursor-pointer">2:3</button>
+            <button type="button" data-ratio="3:4" onclick="setRatio('3:4')" class="ratio-tab px-2.5 py-1 text-xs font-medium rounded-md transition whitespace-nowrap cursor-pointer">3:4</button>
+            <button type="button" data-ratio="4:5" onclick="setRatio('4:5')" class="ratio-tab px-2.5 py-1 text-xs font-medium rounded-md transition whitespace-nowrap cursor-pointer">4:5</button>
+          </div>
+          <!-- Divider -->
+          <div class="w-px h-4 bg-studio-border shrink-0"></div>
+          <!-- Group: Landscape -->
+          <div class="flex items-center gap-0.5 shrink-0">
+            <span class="text-[9px] font-semibold uppercase tracking-wider text-zinc-500 px-1.5 select-none">Landscape</span>
+            <button type="button" data-ratio="16:9" onclick="setRatio('16:9')" class="ratio-tab px-2.5 py-1 text-xs font-medium rounded-md transition whitespace-nowrap cursor-pointer">16:9 Wide</button>
+            <button type="button" data-ratio="3:2" onclick="setRatio('3:2')" class="ratio-tab px-2.5 py-1 text-xs font-medium rounded-md transition whitespace-nowrap cursor-pointer">3:2</button>
+            <button type="button" data-ratio="4:3" onclick="setRatio('4:3')" class="ratio-tab px-2.5 py-1 text-xs font-medium rounded-md transition whitespace-nowrap cursor-pointer">4:3</button>
+            <button type="button" data-ratio="5:4" onclick="setRatio('5:4')" class="ratio-tab px-2.5 py-1 text-xs font-medium rounded-md transition whitespace-nowrap cursor-pointer">5:4</button>
+          </div>
+          <!-- Divider -->
+          <div class="w-px h-4 bg-studio-border shrink-0"></div>
+          <label class="inline-flex items-center gap-1.5 px-2 text-[11px] text-zinc-400 hover:text-zinc-200 cursor-pointer shrink-0 select-none" title="Terapkan rasio ke semua gambar">
+            <input type="checkbox" class="apply-all-ratio accent-[#e8b954] rounded cursor-pointer" onchange="toggleApplyAll('ratio', this.checked)" />
+            <span class="whitespace-nowrap">Terapkan ke semua</span>
+          </label>
+        </div>
+        <button type="button" onclick="document.getElementById('fileInput').click()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white text-black hover:bg-zinc-200 text-xs font-semibold transition cursor-pointer shrink-0">
+          <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+          <span>Upload Foto</span>
+        </button>
+        <input id="fileInput" type="file" accept="image/*" multiple class="hidden" />
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-4 sm:py-6 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+    <!-- Left/Center: Preview Stage -->
+    <section class="lg:col-span-8 flex flex-col gap-4 min-w-0">
+
+      <!-- Info Bar Status Foto Aktif -->
+      <div id="statusBar" class="hidden flex-wrap items-center justify-between gap-2 bg-studio-panel border border-studio-border rounded-xl px-3.5 py-2.5 text-xs">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span id="orientationBadge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-studio-accent/15 text-studio-accent border border-studio-accent/30 shrink-0">
+            <i data-lucide="rotate-cw" class="w-3 h-3"></i>
+            Landscape → Auto 90° CW
+          </span>
+          <span id="fileNameLabel" class="text-zinc-300 truncate max-w-[200px] sm:max-w-xs font-medium"></span>
+          <span id="dimLabel" class="text-zinc-500 hidden sm:inline"></span>
+        </div>
+        <button type="button" onclick="removeCurrentPhoto()" class="text-zinc-500 hover:text-red-400 inline-flex items-center gap-1 transition cursor-pointer">
+          <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">Hapus</span>
+        </button>
+      </div>
+
+      <!-- Canvas Stage -->
+      <div id="dropZone" class="canvas-stage relative w-full min-h-[460px] sm:min-h-[580px] rounded-2xl border border-dashed border-studio-border bg-studio-panel/60 flex items-center justify-center p-4 sm:p-6 overflow-hidden transition-colors">
+
+        <!-- Empty State (Sebelum ada foto) -->
+        <div id="emptyState" class="text-center max-w-sm mx-auto flex flex-col items-center gap-4">
+          <div class="w-16 h-16 rounded-2xl bg-studio-card border border-studio-border flex items-center justify-center text-zinc-400">
+            <i data-lucide="image-plus" class="w-7 h-7"></i>
+          </div>
+          <div>
+            <h2 class="text-base font-semibold text-white">Drop foto street kamu di sini</h2>
+            <p class="text-xs text-zinc-400 mt-1.5 leading-relaxed">
+              Bisa upload satu atau banyak foto sekaligus (batch). Foto landscape otomatis diputar <span class="text-studio-accent font-medium">90° CW</span> dan di-fill ke rasio Story <span class="text-zinc-200 font-medium">9:16</span> lengkap dengan watermark vertikal.
+            </p>
+          </div>
+          <button type="button" onclick="document.getElementById('fileInput').click()" class="px-4 py-2.5 rounded-xl bg-studio-accent text-black hover:brightness-110 text-xs font-semibold inline-flex items-center gap-2 transition cursor-pointer shadow-lg shadow-studio-accent/10">
+            <i data-lucide="folder-open" class="w-4 h-4"></i>
+            Pilih Foto dari Perangkat
+          </button>
+          <p class="text-[11px] text-zinc-500">Semua proses 100% di browser kamu — foto tidak dikirim ke server.</p>
+        </div>
+
+        <!-- Preview Canvas Wrapper -->
+        <div id="previewWrapper" class="hidden flex-col items-center justify-center w-full h-full">
+          <div class="relative shadow-2xl shadow-black/70 rounded-lg overflow-hidden ring-1 ring-white/10 max-h-[68vh] flex items-center justify-center bg-black">
+            <canvas id="previewCanvas" class="max-w-full max-h-[68vh] w-auto h-auto block"></canvas>
+          </div>
+          <div class="mt-3 flex items-center gap-3 text-[11px] text-zinc-500">
+            <span id="canvasResLabel">1080 × 1920 px (9:16)</span>
+            <span>•</span>
+            <span>Preview Real-time</span>
+          </div>
+        </div>
+
+        <!-- Drag Overlay -->
+        <div id="dragOverlay" class="pointer-events-none hidden absolute inset-0 bg-studio-accent/10 border-2 border-studio-accent rounded-2xl flex items-center justify-center backdrop-blur-[2px]">
+          <div class="bg-studio-panel px-5 py-3 rounded-xl border border-studio-accent/40 text-studio-accent font-medium text-sm flex items-center gap-2 shadow-xl">
+            <i data-lucide="upload-cloud" class="w-5 h-5"></i>
+            Lepaskan foto untuk mulai memproses
+          </div>
+        </div>
+      </div>
+
+      <!-- Batch Thumbnail Strip -->
+      <div id="batchStrip" class="hidden bg-studio-panel border border-studio-border rounded-xl p-3">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-medium text-zinc-300">Antrean Foto (<span id="photoCount">0</span>)</span>
+          <button type="button" onclick="clearAllPhotos()" class="text-[11px] text-zinc-500 hover:text-red-400 transition cursor-pointer">
+            Kosongkan Semua
+          </button>
+        </div>
+        <div id="thumbnailList" class="flex gap-2.5 overflow-x-auto pb-1"></div>
+      </div>
+    </section>
+
+    <!-- Right: Control Panel -->
+    <aside class="lg:col-span-4 flex flex-col gap-4">
+
+      <!-- Ratio Switch (Mobile & Tablet) -->
+      <div class="md:hidden bg-studio-panel border border-studio-border rounded-xl p-1.5 space-y-1.5">
+        <div class="flex items-center gap-2 overflow-x-auto pb-0.5">
+          <!-- Group: Portrait -->
+          <div class="flex items-center gap-1 shrink-0">
+            <span class="text-[9px] font-semibold uppercase tracking-wider text-zinc-500 pl-1 pr-0.5 select-none">Portrait</span>
+            <button type="button" data-ratio="9:16" onclick="setRatio('9:16')" class="ratio-tab shrink-0 px-2.5 py-1.5 text-xs font-medium rounded-lg transition whitespace-nowrap cursor-pointer">9:16 Story</button>
+            <button type="button" data-ratio="2:3" onclick="setRatio('2:3')" class="ratio-tab shrink-0 px-2.5 py-1.5 text-xs font-medium rounded-lg transition whitespace-nowrap cursor-pointer">2:3</button>
+            <button type="button" data-ratio="3:4" onclick="setRatio('3:4')" class="ratio-tab shrink-0 px-2.5 py-1.5 text-xs font-medium rounded-lg transition whitespace-nowrap cursor-pointer">3:4</button>
+            <button type="button" data-ratio="4:5" onclick="setRatio('4:5')" class="ratio-tab shrink-0 px-2.5 py-1.5 text-xs font-medium rounded-lg transition whitespace-nowrap cursor-pointer">4:5</button>
+          </div>
+          <!-- Divider -->
+          <div class="w-px h-5 bg-studio-border shrink-0"></div>
+          <!-- Group: Landscape -->
+          <div class="flex items-center gap-1 shrink-0">
+            <span class="text-[9px] font-semibold uppercase tracking-wider text-zinc-500 pl-1 pr-0.5 select-none">Landscape</span>
+            <button type="button" data-ratio="16:9" onclick="setRatio('16:9')" class="ratio-tab shrink-0 px-2.5 py-1.5 text-xs font-medium rounded-lg transition whitespace-nowrap cursor-pointer">16:9 Wide</button>
+            <button type="button" data-ratio="3:2" onclick="setRatio('3:2')" class="ratio-tab shrink-0 px-2.5 py-1.5 text-xs font-medium rounded-lg transition whitespace-nowrap cursor-pointer">3:2</button>
+            <button type="button" data-ratio="4:3" onclick="setRatio('4:3')" class="ratio-tab shrink-0 px-2.5 py-1.5 text-xs font-medium rounded-lg transition whitespace-nowrap cursor-pointer">4:3</button>
+            <button type="button" data-ratio="5:4" onclick="setRatio('5:4')" class="ratio-tab shrink-0 px-2.5 py-1.5 text-xs font-medium rounded-lg transition whitespace-nowrap cursor-pointer">5:4</button>
+          </div>
+        </div>
+        <div class="flex items-center justify-end px-1 pt-1 border-t border-studio-border/60">
+          <label class="inline-flex items-center gap-1.5 text-[11px] text-zinc-400 cursor-pointer select-none">
+            <input type="checkbox" class="apply-all-ratio accent-[#e8b954] rounded cursor-pointer" onchange="toggleApplyAll('ratio', this.checked)" />
+            <span>Terapkan ke semua</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- Panel 1: Orientasi & Framing Foto -->
+      <div class="bg-studio-panel border border-studio-border rounded-2xl p-4 flex flex-col gap-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
+            <i data-lucide="crop" class="w-3.5 h-3.5 text-studio-accent"></i>
+            Framing & Rotasi
+          </h3>
+          <div class="flex items-center gap-3">
+            <label class="inline-flex items-center gap-1.5 text-[11px] text-zinc-400 hover:text-zinc-200 cursor-pointer select-none">
+              <input id="applyAllFraming" type="checkbox" class="accent-[#e8b954] rounded cursor-pointer" onchange="toggleApplyAll('framing', this.checked)" />
+              <span>Terapkan ke semua gambar</span>
+            </label>
+            <button type="button" onclick="resetCurrentTransform()" class="text-[11px] text-zinc-500 hover:text-zinc-200 transition cursor-pointer">
+              Reset
+            </button>
+          </div>
+        </div>
+
+        <!-- Toggle Auto-Orientasi -->
+        <label class="flex items-center justify-between gap-2 bg-studio-bg border border-studio-border rounded-lg px-3 py-2 cursor-pointer">
+          <span class="text-[11px] text-zinc-300">Auto-Rotate 90° CW sesuai orientasi ratio</span>
+          <input id="toggleAutoRotate" type="checkbox" checked class="accent-[#e8b954] rounded" />
+        </label>
+
+        <!-- Manual Rotate Buttons -->
+        <div>
+          <label class="text-[11px] text-zinc-400 block mb-1.5">Override Rotasi Manual</label>
+          <div class="grid grid-cols-4 gap-1.5">
+            <button type="button" data-rot="0" onclick="setManualRotation(0)" class="rot-btn py-1.5 text-xs font-medium rounded-lg border border-studio-border bg-studio-card text-zinc-300 hover:border-zinc-500 transition cursor-pointer">0°</button>
+            <button type="button" data-rot="90" onclick="setManualRotation(90)" class="rot-btn py-1.5 text-xs font-medium rounded-lg border border-studio-border bg-studio-card text-zinc-300 hover:border-zinc-500 transition cursor-pointer">90°</button>
+            <button type="button" data-rot="180" onclick="setManualRotation(180)" class="rot-btn py-1.5 text-xs font-medium rounded-lg border border-studio-border bg-studio-card text-zinc-300 hover:border-zinc-500 transition cursor-pointer">180°</button>
+            <button type="button" data-rot="270" onclick="setManualRotation(270)" class="rot-btn py-1.5 text-xs font-medium rounded-lg border border-studio-border bg-studio-card text-zinc-300 hover:border-zinc-500 transition cursor-pointer">270°</button>
+          </div>
+        </div>
+
+        <!-- Scale / Zoom -->
+        <div class="space-y-1">
+          <div class="flex justify-between text-[11px]">
+            <span class="text-zinc-400">Zoom / Skala Foto</span>
+            <span id="valZoom" class="text-zinc-200 font-medium">100%</span>
+          </div>
+          <input id="sliderZoom" type="range" min="100" max="220" value="100" class="w-full" />
+        </div>
+
+        <!-- Offset X & Y -->
+        <div class="grid grid-cols-2 gap-3">
+          <div class="space-y-1">
+            <div class="flex justify-between text-[11px]">
+              <span class="text-zinc-400">Geser X</span>
+              <span id="valOffsetX" class="text-zinc-200 font-medium">0%</span>
+            </div>
+            <input id="sliderOffsetX" type="range" min="-50" max="50" value="0" class="w-full" />
+          </div>
+          <div class="space-y-1">
+            <div class="flex justify-between text-[11px]">
+              <span class="text-zinc-400">Geser Y</span>
+              <span id="valOffsetY" class="text-zinc-200 font-medium">0%</span>
+            </div>
+            <input id="sliderOffsetY" type="range" min="-50" max="50" value="0" class="w-full" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Panel 2: Watermark -->
+      <div class="bg-studio-panel border border-studio-border rounded-2xl p-4 flex flex-col gap-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
+            <i data-lucide="stamp" class="w-3.5 h-3.5 text-studio-accent"></i>
+            Watermark
+          </h3>
+          <div class="flex items-center gap-3">
+            <label class="inline-flex items-center gap-1.5 text-[11px] text-zinc-400 hover:text-zinc-200 cursor-pointer select-none">
+              <input id="applyAllWatermark" type="checkbox" class="accent-[#e8b954] rounded cursor-pointer" onchange="toggleApplyAll('watermark', this.checked)" />
+              <span>Terapkan ke semua gambar</span>
+            </label>
+            <label class="inline-flex items-center gap-1.5 text-[11px] text-zinc-400 cursor-pointer">
+              <input id="toggleWatermark" type="checkbox" checked class="accent-[#e8b954] rounded" />
+              <span>Aktif</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Mode Watermark: Teks / PNG Kustom -->
+        <div class="grid grid-cols-2 gap-1.5 bg-studio-bg p-1 rounded-xl border border-studio-border">
+          <button id="btnWmText" type="button" onclick="setWmMode('text')" class="py-1.5 text-xs font-medium rounded-lg transition bg-studio-card text-white">
+            Teks Default
+          </button>
+          <button id="btnWmPng" type="button" onclick="setWmMode('png')" class="py-1.5 text-xs font-medium rounded-lg transition text-zinc-400 hover:text-zinc-200">
+            PNG Kustom
+          </button>
+        </div>
+
+        <!-- Opsi Teks -->
+        <div id="wmTextOptions" class="space-y-2">
+          <label class="text-[11px] text-zinc-400 block">Teks Watermark</label>
+          <input id="wmTextInput" type="text" value="COPYRIGHT©SIDEOFIMAN. ALL RIGHTS RESERVED"
+            class="w-full bg-studio-bg border border-studio-border rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-studio-accent/70 font-wm tracking-wider" />
+        </div>
+
+        <!-- Opsi PNG Kustom -->
+        <div id="wmPngOptions" class="hidden space-y-2">
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="document.getElementById('wmPngInput').click()" class="flex-1 py-2 px-3 rounded-lg border border-dashed border-studio-border bg-studio-bg hover:border-studio-accent/60 text-xs text-zinc-300 flex items-center justify-center gap-1.5 transition cursor-pointer">
+              <i data-lucide="image" class="w-3.5 h-3.5"></i>
+              <span id="wmPngBtnLabel">Upload PNG Watermark</span>
+            </button>
+            <button id="btnClearPng" type="button" onclick="clearCustomPng()" class="hidden p-2 rounded-lg border border-studio-border bg-studio-bg text-zinc-400 hover:text-red-400 transition cursor-pointer" title="Hapus PNG tersimpan">
+              <i data-lucide="x" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+          <input id="wmPngInput" type="file" accept="image/png,image/webp,image/svg+xml" class="hidden" />
+          <div id="wmPngPreviewBox" class="hidden p-2 rounded-lg bg-black/50 border border-studio-border flex items-center justify-between gap-2">
+            <img id="wmPngPreviewImg" src="" alt="Watermark PNG" class="h-6 max-w-[180px] object-contain" />
+            <span class="text-[10px] text-emerald-400">Tersimpan</span>
+          </div>
+        </div>
+
+        <!-- Preset Posisi -->
+        <div>
+          <label class="text-[11px] text-zinc-400 block mb-1.5">Posisi Preset</label>
+          <div class="grid grid-cols-3 gap-1.5">
+            <button type="button" data-preset="left-vertical" onclick="setWmPreset('left-vertical')" class="preset-btn py-1.5 px-1 text-[11px] font-medium rounded-lg border border-studio-accent/60 bg-studio-accent/15 text-studio-accent transition cursor-pointer">
+              Kiri Vertikal
+            </button>
+            <button type="button" data-preset="bottom-center" onclick="setWmPreset('bottom-center')" class="preset-btn py-1.5 px-1 text-[11px] font-medium rounded-lg border border-studio-border bg-studio-card text-zinc-300 hover:border-zinc-500 transition cursor-pointer">
+              Bawah Tengah
+            </button>
+            <button type="button" data-preset="right-vertical" onclick="setWmPreset('right-vertical')" class="preset-btn py-1.5 px-1 text-[11px] font-medium rounded-lg border border-studio-border bg-studio-card text-zinc-300 hover:border-zinc-500 transition cursor-pointer">
+              Kanan Vertikal
+            </button>
+          </div>
+        </div>
+
+        <!-- Watermark Sliders -->
+        <div class="grid grid-cols-2 gap-3">
+          <div class="space-y-1">
+            <div class="flex justify-between text-[11px]">
+              <span class="text-zinc-400">Posisi X</span>
+              <span id="valWmX" class="text-zinc-200 font-medium">10%</span>
+            </div>
+            <input id="sliderWmX" type="range" min="2" max="98" value="10" class="w-full" />
+          </div>
+          <div class="space-y-1">
+            <div class="flex justify-between text-[11px]">
+              <span class="text-zinc-400">Posisi Y</span>
+              <span id="valWmY" class="text-zinc-200 font-medium">50%</span>
+            </div>
+            <input id="sliderWmY" type="range" min="2" max="98" value="50" class="w-full" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div class="space-y-1">
+            <div class="flex justify-between text-[11px]">
+              <span class="text-zinc-400">Ukuran</span>
+              <span id="valWmSize" class="text-zinc-200 font-medium">24</span>
+            </div>
+            <input id="sliderWmSize" type="range" min="12" max="80" value="24" class="w-full" />
+          </div>
+          <div class="space-y-1">
+            <div class="flex justify-between text-[11px]">
+              <span class="text-zinc-400">Opacity</span>
+              <span id="valWmOpacity" class="text-zinc-200 font-medium">92%</span>
+            </div>
+            <input id="sliderWmOpacity" type="range" min="15" max="100" value="92" class="w-full" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Panel 3: Export & Download -->
+      <div class="bg-studio-panel border border-studio-border rounded-2xl p-4 flex flex-col gap-3">
+        <div class="flex items-center justify-between">
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
+            <i data-lucide="download" class="w-3.5 h-3.5 text-studio-accent"></i>
+            Export & Download
+          </h3>
+          <select id="exportFormat" class="bg-studio-bg border border-studio-border rounded-lg px-2 py-1 text-[11px] text-zinc-200 focus:outline-none">
+            <option value="image/jpeg">JPG (92% HQ)</option>
+            <option value="image/png">PNG (Lossless)</option>
+          </select>
+        </div>
+
+        <button id="btnDownloadCurrent" type="button" onclick="downloadCurrent()" disabled
+          class="w-full py-2.5 px-4 rounded-xl bg-studio-accent text-black font-semibold text-xs inline-flex items-center justify-center gap-2 hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer">
+          <i data-lucide="download" class="w-4 h-4"></i>
+          Download Foto Ini
+        </button>
+
+        <button id="btnDownloadAll" type="button" onclick="downloadAllZip()" disabled
+          class="w-full py-2.5 px-4 rounded-xl bg-studio-card border border-studio-border text-zinc-200 font-medium text-xs inline-flex items-center justify-center gap-2 hover:bg-zinc-800 disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer">
+          <i data-lucide="archive" class="w-4 h-4"></i>
+          <span id="btnDownloadAllText">Download Semua (ZIP)</span>
+        </button>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    // =========================================================================
+    // STATE APLIKASI
+    // =========================================================================
+    const STORAGE_KEY_PNG = 'sideofiman_custom_wm_png';
+    const STORAGE_KEY_TEXT = 'sideofiman_custom_wm_text';
+
+    const RATIO_PRESETS = {
+      '9:16': { w: 1080, h: 1920, label: '9:16 Story', isPortrait: true },
+      '16:9': { w: 1920, h: 1080, label: '16:9 Wide', isPortrait: false },
+      '3:2':  { w: 1800, h: 1200, label: '3:2', isPortrait: false },
+      '2:3':  { w: 1200, h: 1800, label: '2:3', isPortrait: true },
+      '4:3':  { w: 1600, h: 1200, label: '4:3', isPortrait: false },
+      '3:4':  { w: 1200, h: 1600, label: '3:4', isPortrait: true },
+      '4:5':  { w: 1080, h: 1350, label: '4:5', isPortrait: true },
+      '5:4':  { w: 1350, h: 1080, label: '5:4', isPortrait: false },
+    };
+
+    const state = {
+      ratio: '9:16', // default fallback jika belum ada foto
+      autoRotate: true,
+      applyAll: {
+        ratio: false,
+        framing: false,
+        watermark: false,
+      },
+      photos: [],    // array of photo objects with individual ratio, framing, & watermark settings
+      activeIndex: -1,
+      watermark: {   // default template untuk foto yang baru diupload
+        enabled: true,
+        mode: 'text', // 'text' | 'png'
+        text: localStorage.getItem(STORAGE_KEY_TEXT) || 'COPYRIGHT©SIDEOFIMAN. ALL RIGHTS RESERVED',
+        pngDataUrl: localStorage.getItem(STORAGE_KEY_PNG) || null,
+        pngImg: null,
+        preset: 'left-vertical',
+        x: 10,       // persen dari lebar canvas
+        y: 50,       // persen dari tinggi canvas
+        size: 24,    // ukuran font (mode text) atau skala persentase (mode png)
+        opacity: 92, // 15-100
+        rotation: 90 // derajat (90° CW = vertikal atas ke bawah)
+      }
+    };
+
+    function createWatermarkCopy(src) {
+      return {
+        enabled: src.enabled,
+        mode: src.mode,
+        text: src.text,
+        pngDataUrl: src.pngDataUrl,
+        pngImg: src.pngImg,
+        preset: src.preset,
+        x: src.x,
+        y: src.y,
+        size: src.size,
+        opacity: src.opacity,
+        rotation: src.rotation,
+      };
+    }
+
+    function getActiveWatermark() {
+      const photo = getActivePhoto();
+      return photo ? photo.watermark : state.watermark;
+    }
+
+    function getActiveRatio() {
+      const photo = getActivePhoto();
+      return photo ? photo.ratio : state.ratio;
+    }
+
+    function toggleApplyAll(section, checked) {
+      state.applyAll[section] = checked;
+
+      // Sinkronkan checkbox ratio desktop & mobile
+      if (section === 'ratio') {
+        document.querySelectorAll('.apply-all-ratio').forEach(cb => {
+          cb.checked = checked;
+        });
+      }
+
+      if (!checked) return;
+
+      const active = getActivePhoto();
+      if (!active || state.photos.length <= 1) return;
+
+      if (section === 'ratio') {
+        state.photos.forEach(p => {
+          p.ratio = active.ratio;
+          p.rotation = computeAutoRotation(p.isLandscape, p.ratio, p.autoRotate);
+        });
+        showToast(`Rasio ${active.ratio} diterapkan ke semua foto.`, 'success');
+      } else if (section === 'framing') {
+        state.photos.forEach(p => {
+          p.autoRotate = active.autoRotate;
+          p.rotation = active.rotation;
+          p.zoom = active.zoom;
+          p.offsetX = active.offsetX;
+          p.offsetY = active.offsetY;
+        });
+        showToast('Setting framing & rotasi diterapkan ke semua foto.', 'success');
+      } else if (section === 'watermark') {
+        state.photos.forEach(p => {
+          p.watermark = createWatermarkCopy(active.watermark);
+        });
+        showToast('Setting watermark diterapkan ke semua foto.', 'success');
+      }
+
+      updateUIState();
+      renderPreview();
+    }
+
+    // Canvas refs
+    const previewCanvas = document.getElementById('previewCanvas');
+    const previewCtx = previewCanvas.getContext('2d');
+
+    // =========================================================================
+    // INISIALISASI
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      if (window.lucide) lucide.createIcons();
+
+      // Sinkronkan nilai awal input watermark
+      document.getElementById('wmTextInput').value = state.watermark.text;
+      if (state.watermark.pngDataUrl) {
+        loadSavedPng(state.watermark.pngDataUrl);
+      }
+
+      setupEventListeners();
+      updateRatioButtons();
+      renderPreview();
+    });
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      const colors = {
+        info: 'bg-studio-panel border-studio-border text-zinc-100',
+        success: 'bg-emerald-950/90 border-emerald-700/60 text-emerald-200',
+        error: 'bg-red-950/90 border-red-700/60 text-red-200'
+      };
+      el.className = `pointer-events-auto px-3.5 py-2.5 rounded-xl border text-xs font-medium shadow-xl backdrop-blur-md transition-all duration-300 translate-y-1 opacity-0 ${colors[type] || colors.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      requestAnimationFrame(() => {
+        el.classList.remove('translate-y-1', 'opacity-0');
+      });
+      setTimeout(() => {
+        el.classList.add('opacity-0', '-translate-y-1');
+        setTimeout(() => el.remove(), 300);
+      }, 2800);
+    }
+
+    // =========================================================================
+    // EVENT LISTENERS
+    // =========================================================================
+    function setupEventListeners() {
+      const fileInput = document.getElementById('fileInput');
+      fileInput.addEventListener('change', (e) => {
+        if (e.target.files?.length) {
+          handleFiles(e.target.files);
+          e.target.value = '';
+        }
+      });
+
+      // Drag & Drop di DropZone
+      const dropZone = document.getElementById('dropZone');
+      const dragOverlay = document.getElementById('dragOverlay');
+
+      ['dragenter', 'dragover'].forEach(evt => {
+        dropZone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          dragOverlay.classList.remove('hidden');
+        });
+      });
+
+      ['dragleave', 'drop'].forEach(evt => {
+        dropZone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (evt === 'drop' || !dropZone.contains(e.relatedTarget)) {
+            dragOverlay.classList.add('hidden');
+          }
+        });
+      });
+
+      dropZone.addEventListener('drop', (e) => {
+        const files = e.dataTransfer?.files;
+        if (files?.length) handleFiles(files);
+      });
+
+      // Sliders Foto
+      document.getElementById('sliderZoom').addEventListener('input', (e) => {
+        const photo = getActivePhoto();
+        if (!photo) return;
+        const val = Number(e.target.value);
+        photo.zoom = val;
+        if (state.applyAll.framing) {
+          state.photos.forEach(p => { p.zoom = val; });
+        }
+        document.getElementById('valZoom').textContent = `${val}%`;
+        renderPreview();
+      });
+
+      document.getElementById('sliderOffsetX').addEventListener('input', (e) => {
+        const photo = getActivePhoto();
+        if (!photo) return;
+        const val = Number(e.target.value);
+        photo.offsetX = val;
+        if (state.applyAll.framing) {
+          state.photos.forEach(p => { p.offsetX = val; });
+        }
+        document.getElementById('valOffsetX').textContent = `${val}%`;
+        renderPreview();
+      });
+
+      document.getElementById('sliderOffsetY').addEventListener('input', (e) => {
+        const photo = getActivePhoto();
+        if (!photo) return;
+        const val = Number(e.target.value);
+        photo.offsetY = val;
+        if (state.applyAll.framing) {
+          state.photos.forEach(p => { p.offsetY = val; });
+        }
+        document.getElementById('valOffsetY').textContent = `${val}%`;
+        renderPreview();
+      });
+
+      // Kontrol Framing & Watermark
+      document.getElementById('toggleAutoRotate').addEventListener('change', (e) => {
+        const checked = e.target.checked;
+        const photo = getActivePhoto();
+        if (state.applyAll.framing || !photo) {
+          state.autoRotate = checked;
+          state.photos.forEach(p => {
+            p.autoRotate = checked;
+            p.rotation = computeAutoRotation(p.isLandscape, p.ratio, p.autoRotate);
+          });
+        } else {
+          photo.autoRotate = checked;
+          photo.rotation = computeAutoRotation(photo.isLandscape, photo.ratio, photo.autoRotate);
+        }
+        updateUIState();
+        renderPreview();
+      });
+
+      document.getElementById('toggleWatermark').addEventListener('change', (e) => {
+        const checked = e.target.checked;
+        const wm = getActiveWatermark();
+        wm.enabled = checked;
+        if (state.applyAll.watermark) {
+          state.watermark.enabled = checked;
+          state.photos.forEach(p => { p.watermark.enabled = checked; });
+        }
+        renderPreview();
+      });
+
+      document.getElementById('wmTextInput').addEventListener('input', (e) => {
+        const val = e.target.value;
+        const wm = getActiveWatermark();
+        wm.text = val;
+        if (state.applyAll.watermark || !getActivePhoto()) {
+          state.watermark.text = val;
+          state.photos.forEach(p => { p.watermark.text = val; });
+        }
+        try {
+          localStorage.setItem(STORAGE_KEY_TEXT, val);
+        } catch (_) {}
+        renderPreview();
+      });
+
+      document.getElementById('wmPngInput').addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const dataUrl = ev.target.result;
+          try {
+            localStorage.setItem(STORAGE_KEY_PNG, dataUrl);
+          } catch (_) {
+            showToast('Ukuran PNG terlalu besar untuk disimpan di browser, tetap bisa dipakai sesi ini.', 'info');
+          }
+          loadSavedPng(dataUrl, true);
+          setWmMode('png');
+          showToast('Watermark PNG berhasil dimuat!', 'success');
+        };
+        reader.readAsDataURL(file);
+        e.target.value = '';
+      });
+
+      document.getElementById('sliderWmX').addEventListener('input', (e) => {
+        const val = Number(e.target.value);
+        const wm = getActiveWatermark();
+        wm.x = val;
+        if (state.applyAll.watermark) {
+          state.watermark.x = val;
+          state.photos.forEach(p => { p.watermark.x = val; });
+        }
+        document.getElementById('valWmX').textContent = `${val}%`;
+        renderPreview();
+      });
+
+      document.getElementById('sliderWmY').addEventListener('input', (e) => {
+        const val = Number(e.target.value);
+        const wm = getActiveWatermark();
+        wm.y = val;
+        if (state.applyAll.watermark) {
+          state.watermark.y = val;
+          state.photos.forEach(p => { p.watermark.y = val; });
+        }
+        document.getElementById('valWmY').textContent = `${val}%`;
+        renderPreview();
+      });
+
+      document.getElementById('sliderWmSize').addEventListener('input', (e) => {
+        const val = Number(e.target.value);
+        const wm = getActiveWatermark();
+        wm.size = val;
+        if (state.applyAll.watermark) {
+          state.watermark.size = val;
+          state.photos.forEach(p => { p.watermark.size = val; });
+        }
+        document.getElementById('valWmSize').textContent = `${val}`;
+        renderPreview();
+      });
+
+      document.getElementById('sliderWmOpacity').addEventListener('input', (e) => {
+        const val = Number(e.target.value);
+        const wm = getActiveWatermark();
+        wm.opacity = val;
+        if (state.applyAll.watermark) {
+          state.watermark.opacity = val;
+          state.photos.forEach(p => { p.watermark.opacity = val; });
+        }
+        document.getElementById('valWmOpacity').textContent = `${val}%`;
+        renderPreview();
+      });
+    }
+
+    function loadSavedPng(dataUrl, applyToActive = false) {
+      const img = new Image();
+      img.onload = () => {
+        state.watermark.pngDataUrl = dataUrl;
+        state.watermark.pngImg = img;
+
+        if (applyToActive) {
+          const photo = getActivePhoto();
+          if (photo) {
+            photo.watermark.pngDataUrl = dataUrl;
+            photo.watermark.pngImg = img;
+          }
+          if (state.applyAll.watermark) {
+            state.photos.forEach(p => {
+              p.watermark.pngDataUrl = dataUrl;
+              p.watermark.pngImg = img;
+            });
+          }
+        }
+
+        document.getElementById('wmPngPreviewImg').src = dataUrl;
+        document.getElementById('wmPngPreviewBox').classList.remove('hidden');
+        document.getElementById('btnClearPng').classList.remove('hidden');
+        document.getElementById('wmPngBtnLabel').textContent = 'Ganti PNG Watermark';
+        renderPreview();
+      };
+      img.src = dataUrl;
+    }
+
+    function clearCustomPng() {
+      state.watermark.pngDataUrl = null;
+      state.watermark.pngImg = null;
+      const photo = getActivePhoto();
+      if (photo) {
+        photo.watermark.pngDataUrl = null;
+        photo.watermark.pngImg = null;
+      }
+      if (state.applyAll.watermark) {
+        state.photos.forEach(p => {
+          p.watermark.pngDataUrl = null;
+          p.watermark.pngImg = null;
+        });
+      }
+      try { localStorage.removeItem(STORAGE_KEY_PNG); } catch (_) {}
+      document.getElementById('wmPngPreviewBox').classList.add('hidden');
+      document.getElementById('btnClearPng').classList.add('hidden');
+      document.getElementById('wmPngBtnLabel').textContent = 'Upload PNG Watermark';
+      setWmMode('text');
+      showToast('Watermark PNG dihapus.', 'info');
+    }
+
+    // =========================================================================
+    // MANAJEMEN FOTO
+    // =========================================================================
+    function handleFiles(fileList) {
+      const validFiles = Array.from(fileList).filter(f => f.type.startsWith('image/'));
+      if (!validFiles.length) {
+        showToast('File harus berupa gambar (JPG, PNG, WebP).', 'error');
+        return;
+      }
+
+      let loadedCount = 0;
+      const startLen = state.photos.length;
+
+      validFiles.forEach((file) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            const natW = img.naturalWidth;
+            const natH = img.naturalHeight;
+            const isLandscape = natW > natH;
+
+            // Default settings diambil dari state global / foto aktif jika applyAll aktif
+            const baseRatio = state.ratio;
+            const baseAutoRotate = state.autoRotate;
+            const autoRotation = computeAutoRotation(isLandscape, baseRatio, baseAutoRotate);
+
+            state.photos.push({
+              id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+              name: file.name,
+              src: e.target.result,
+              img,
+              natW,
+              natH,
+              isLandscape,
+              ratio: baseRatio,
+              autoRotate: baseAutoRotate,
+              rotation: autoRotation,
+              zoom: 100,
+              offsetX: 0,
+              offsetY: 0,
+              watermark: createWatermarkCopy(state.watermark),
+            });
+
+            loadedCount++;
+            if (loadedCount === validFiles.length) {
+              if (state.activeIndex === -1) {
+                state.activeIndex = 0;
+              } else if (startLen > 0) {
+                state.activeIndex = startLen;
+              }
+              updateUIState();
+              renderPreview();
+              showToast(`${validFiles.length} foto siap diproses!`, 'success');
+            }
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function getActivePhoto() {
+      return state.photos[state.activeIndex] || null;
+    }
+
+    function selectPhoto(index) {
+      if (index < 0 || index >= state.photos.length) return;
+      state.activeIndex = index;
+      updateUIState();
+      renderPreview();
+    }
+
+    function removeCurrentPhoto() {
+      if (state.activeIndex === -1) return;
+      state.photos.splice(state.activeIndex, 1);
+      if (state.photos.length === 0) {
+        state.activeIndex = -1;
+      } else if (state.activeIndex >= state.photos.length) {
+        state.activeIndex = state.photos.length - 1;
+      }
+      updateUIState();
+      renderPreview();
+    }
+
+    function clearAllPhotos() {
+      state.photos = [];
+      state.activeIndex = -1;
+      updateUIState();
+      renderPreview();
+      showToast('Antrean foto dikosongkan.', 'info');
+    }
+
+    // =========================================================================
+    // KONTROL RATIO, ROTASI, WATERMARK
+    // =========================================================================
+    function getRatioPreset(ratioKey) {
+      const key = ratioKey || getActiveRatio();
+      return RATIO_PRESETS[key] || RATIO_PRESETS['9:16'];
+    }
+
+    function getCanvasDims(ratioKey) {
+      const preset = getRatioPreset(ratioKey);
+      return { w: preset.w, h: preset.h };
+    }
+
+    function computeAutoRotation(photoIsLandscape, ratioKey, autoRotateFlag) {
+      const isAuto = typeof autoRotateFlag === 'boolean' ? autoRotateFlag : state.autoRotate;
+      if (!isAuto) return 0;
+      const targetIsPortrait = getRatioPreset(ratioKey).isPortrait;
+      if (targetIsPortrait && photoIsLandscape) return 90;
+      if (!targetIsPortrait && !photoIsLandscape) return 90;
+      return 0;
+    }
+
+    function setRatio(ratio) {
+      if (!RATIO_PRESETS[ratio]) return;
+      const photo = getActivePhoto();
+
+      if (state.applyAll.ratio || !photo) {
+        state.ratio = ratio;
+        state.photos.forEach(p => {
+          p.ratio = ratio;
+          p.rotation = computeAutoRotation(p.isLandscape, ratio, p.autoRotate);
+          applyAutoWmPresetForRatio(p.watermark, ratio);
+        });
+      } else {
+        photo.ratio = ratio;
+        photo.rotation = computeAutoRotation(photo.isLandscape, ratio, photo.autoRotate);
+        applyAutoWmPresetForRatio(photo.watermark, ratio);
+      }
+
+      updateUIState();
+      renderPreview();
+    }
+
+    function applyAutoWmPresetForRatio(wm, ratio) {
+      const preset = getRatioPreset(ratio);
+      if (!preset.isPortrait && wm.preset === 'left-vertical') {
+        wm.preset = 'bottom-center';
+        wm.x = 50;
+        wm.y = 92;
+        wm.rotation = 0;
+      } else if (preset.isPortrait && wm.preset === 'bottom-center') {
+        wm.preset = 'left-vertical';
+        wm.x = 10;
+        wm.y = 50;
+        wm.rotation = 90;
+      }
+    }
+
+    function updateRatioButtons() {
+      const activeRatio = getActiveRatio();
+      document.querySelectorAll('.ratio-tab').forEach(btn => {
+        const isActive = btn.dataset.ratio === activeRatio;
+        btn.classList.toggle('bg-studio-card', isActive);
+        btn.classList.toggle('text-white', isActive);
+        btn.classList.toggle('shadow-sm', isActive);
+        btn.classList.toggle('text-zinc-400', !isActive);
+        btn.classList.toggle('hover:text-zinc-200', !isActive);
+      });
+    }
+
+    function setManualRotation(deg) {
+      const photo = getActivePhoto();
+      if (!photo) return;
+      photo.rotation = deg;
+      if (state.applyAll.framing) {
+        state.photos.forEach(p => { p.rotation = deg; });
+      }
+      updateUIState();
+      renderPreview();
+    }
+
+    function resetCurrentTransform() {
+      const photo = getActivePhoto();
+      if (!photo) return;
+      photo.rotation = computeAutoRotation(photo.isLandscape, photo.ratio, photo.autoRotate);
+      photo.zoom = 100;
+      photo.offsetX = 0;
+      photo.offsetY = 0;
+      if (state.applyAll.framing) {
+        state.photos.forEach(p => {
+          p.rotation = computeAutoRotation(p.isLandscape, p.ratio, p.autoRotate);
+          p.zoom = 100;
+          p.offsetX = 0;
+          p.offsetY = 0;
+        });
+      }
+      updateUIState();
+      renderPreview();
+    }
+
+    function setWmMode(mode) {
+      const wm = getActiveWatermark();
+      wm.mode = mode;
+      if (state.applyAll.watermark || !getActivePhoto()) {
+        state.watermark.mode = mode;
+        state.photos.forEach(p => { p.watermark.mode = mode; });
+      }
+      syncWatermarkUI(wm);
+      renderPreview();
+    }
+
+    function syncWatermarkUI(wm) {
+      document.getElementById('toggleWatermark').checked = wm.enabled;
+      document.getElementById('wmTextInput').value = wm.text;
+
+      const btnText = document.getElementById('btnWmText');
+      const btnPng = document.getElementById('btnWmPng');
+      const textOpts = document.getElementById('wmTextOptions');
+      const pngOpts = document.getElementById('wmPngOptions');
+
+      if (wm.mode === 'text') {
+        btnText.className = 'py-1.5 text-xs font-medium rounded-lg transition bg-studio-card text-white';
+        btnPng.className = 'py-1.5 text-xs font-medium rounded-lg transition text-zinc-400 hover:text-zinc-200';
+        textOpts.classList.remove('hidden');
+        pngOpts.classList.add('hidden');
+      } else {
+        btnPng.className = 'py-1.5 text-xs font-medium rounded-lg transition bg-studio-card text-white';
+        btnText.className = 'py-1.5 text-xs font-medium rounded-lg transition text-zinc-400 hover:text-zinc-200';
+        pngOpts.classList.remove('hidden');
+        textOpts.classList.add('hidden');
+      }
+
+      if (wm.pngDataUrl) {
+        document.getElementById('wmPngPreviewImg').src = wm.pngDataUrl;
+        document.getElementById('wmPngPreviewBox').classList.remove('hidden');
+        document.getElementById('btnClearPng').classList.remove('hidden');
+        document.getElementById('wmPngBtnLabel').textContent = 'Ganti PNG Watermark';
+      } else {
+        document.getElementById('wmPngPreviewBox').classList.add('hidden');
+        document.getElementById('btnClearPng').classList.add('hidden');
+        document.getElementById('wmPngBtnLabel').textContent = 'Upload PNG Watermark';
+      }
+
+      document.getElementById('sliderWmX').value = wm.x;
+      document.getElementById('valWmX').textContent = `${wm.x}%`;
+      document.getElementById('sliderWmY').value = wm.y;
+      document.getElementById('valWmY').textContent = `${wm.y}%`;
+      document.getElementById('sliderWmSize').value = wm.size;
+      document.getElementById('valWmSize').textContent = `${wm.size}`;
+      document.getElementById('sliderWmOpacity').value = wm.opacity;
+      document.getElementById('valWmOpacity').textContent = `${wm.opacity}%`;
+
+      document.querySelectorAll('.preset-btn').forEach(btn => {
+        const isActive = btn.dataset.preset === wm.preset;
+        btn.className = isActive
+          ? 'preset-btn py-1.5 px-1 text-[11px] font-medium rounded-lg border border-studio-accent/60 bg-studio-accent/15 text-studio-accent transition cursor-pointer'
+          : 'preset-btn py-1.5 px-1 text-[11px] font-medium rounded-lg border border-studio-border bg-studio-card text-zinc-300 hover:border-zinc-500 transition cursor-pointer';
+      });
+    }
+
+    function setWmPreset(preset) {
+      const applyPreset = (wm) => {
+        wm.preset = preset;
+        if (preset === 'left-vertical') {
+          wm.x = 10;
+          wm.y = 50;
+          wm.rotation = 90;
+        } else if (preset === 'bottom-center') {
+          wm.x = 50;
+          wm.y = 92;
+          wm.rotation = 0;
+        } else if (preset === 'right-vertical') {
+          wm.x = 90;
+          wm.y = 50;
+          wm.rotation = 90;
+        }
+      };
+
+      const activeWm = getActiveWatermark();
+      applyPreset(activeWm);
+      if (state.applyAll.watermark || !getActivePhoto()) {
+        applyPreset(state.watermark);
+        state.photos.forEach(p => applyPreset(p.watermark));
+      }
+
+      syncWatermarkUI(activeWm);
+      renderPreview();
+    }
+
+    // =========================================================================
+    // UPDATE UI
+    // =========================================================================
+    function updateUIState() {
+      const photo = getActivePhoto();
+      const hasPhotos = state.photos.length > 0;
+
+      document.getElementById('emptyState').classList.toggle('hidden', hasPhotos);
+      document.getElementById('previewWrapper').classList.toggle('hidden', !hasPhotos);
+      document.getElementById('previewWrapper').classList.toggle('flex', hasPhotos);
+      document.getElementById('statusBar').classList.toggle('hidden', !hasPhotos);
+      document.getElementById('statusBar').classList.toggle('flex', hasPhotos);
+      document.getElementById('batchStrip').classList.toggle('hidden', !hasPhotos);
+
+      document.getElementById('btnDownloadCurrent').disabled = !hasPhotos;
+      document.getElementById('btnDownloadAll').disabled = !hasPhotos;
+      document.getElementById('btnDownloadAllText').textContent =
+        state.photos.length > 1 ? `Download Semua (${state.photos.length} Foto - ZIP)` : 'Download Semua (ZIP)';
+
+      // Sync Ratio tabs & resolution label ke foto aktif
+      updateRatioButtons();
+      const activePreset = getRatioPreset(getActiveRatio());
+      document.getElementById('canvasResLabel').textContent = `${activePreset.w} × ${activePreset.h} px (${activePreset.label})`;
+
+      // Sync Watermark panel ke foto aktif
+      syncWatermarkUI(getActiveWatermark());
+
+      if (photo) {
+        document.getElementById('fileNameLabel').textContent = photo.name;
+        document.getElementById('dimLabel').textContent = `${photo.natW}×${photo.natH}px`;
+
+        const badge = document.getElementById('orientationBadge');
+        const targetIsPortrait = getRatioPreset(photo.ratio).isPortrait;
+        if (photo.isLandscape) {
+          badge.innerHTML = `<i data-lucide="rotate-cw" class="w-3 h-3"></i> Landscape → ${photo.rotation}°${photo.autoRotate && targetIsPortrait ? ' (Auto)' : ''}`;
+          badge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-studio-accent/15 text-studio-accent border border-studio-accent/30 shrink-0';
+        } else {
+          badge.innerHTML = `<i data-lucide="smartphone" class="w-3 h-3"></i> Portrait → ${photo.rotation}°${photo.autoRotate && !targetIsPortrait ? ' (Auto)' : ''}`;
+          badge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shrink-0';
+        }
+
+        // Sync Framing & Rotasi sliders ke foto aktif
+        document.getElementById('toggleAutoRotate').checked = photo.autoRotate;
+        document.getElementById('sliderZoom').value = photo.zoom;
+        document.getElementById('valZoom').textContent = `${photo.zoom}%`;
+        document.getElementById('sliderOffsetX').value = photo.offsetX;
+        document.getElementById('valOffsetX').textContent = `${photo.offsetX}%`;
+        document.getElementById('sliderOffsetY').value = photo.offsetY;
+        document.getElementById('valOffsetY').textContent = `${photo.offsetY}%`;
+
+        // Highlight manual rotation button
+        document.querySelectorAll('.rot-btn').forEach(btn => {
+          const isAct = Number(btn.dataset.rot) === photo.rotation;
+          btn.className = isAct
+            ? 'rot-btn py-1.5 text-xs font-medium rounded-lg border border-studio-accent/70 bg-studio-accent/15 text-studio-accent transition cursor-pointer'
+            : 'rot-btn py-1.5 text-xs font-medium rounded-lg border border-studio-border bg-studio-card text-zinc-300 hover:border-zinc-500 transition cursor-pointer';
+        });
+      }
+
+      // Render thumbnail strip
+      document.getElementById('photoCount').textContent = state.photos.length;
+      const thumbList = document.getElementById('thumbnailList');
+      thumbList.innerHTML = '';
+      state.photos.forEach((p, idx) => {
+        const isSelected = idx === state.activeIndex;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.onclick = () => selectPhoto(idx);
+        btn.className = `relative shrink-0 w-14 h-20 rounded-lg overflow-hidden border-2 transition cursor-pointer ${isSelected ? 'border-studio-accent ring-2 ring-studio-accent/30' : 'border-studio-border opacity-70 hover:opacity-100'}`;
+        btn.innerHTML = `
+          <img src="${p.src}" alt="${p.name}" class="w-full h-full object-cover" />
+          <span class="absolute bottom-0.5 right-0.5 px-1 py-0.2 rounded bg-black/75 text-[9px] text-white font-medium">
+            ${p.isLandscape ? 'L' : 'P'}
+          </span>
+        `;
+        thumbList.appendChild(btn);
+      });
+
+      if (window.lucide) lucide.createIcons();
+    }
+
+    // =========================================================================
+    // RENDERING ENGINE (CANVAS 2D)
+    // =========================================================================
+    function renderPhotoToCanvas(photo, targetCanvas) {
+      const { w: cw, h: ch } = getCanvasDims(photo.ratio);
+      targetCanvas.width = cw;
+      targetCanvas.height = ch;
+      const ctx = targetCanvas.getContext('2d');
+
+      // Background hitam matte
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, cw, ch);
+
+      // Hitung ukuran efektif gambar setelah rotasi
+      const rad = (photo.rotation * Math.PI) / 180;
+      const isRotated90or270 = photo.rotation === 90 || photo.rotation === 270;
+      const effW = isRotated90or270 ? photo.natH : photo.natW;
+      const effH = isRotated90or270 ? photo.natW : photo.natH;
+
+      // Object-fit: cover scale
+      const coverScale = Math.max(cw / effW, ch / effH);
+      const finalScale = coverScale * (photo.zoom / 100);
+
+      // Offset geser user
+      const tx = cw / 2 + (photo.offsetX / 100) * (cw * 0.5);
+      const ty = ch / 2 + (photo.offsetY / 100) * (ch * 0.5);
+
+      ctx.save();
+      ctx.translate(tx, ty);
+      ctx.rotate(rad);
+      ctx.scale(finalScale, finalScale);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(photo.img, -photo.natW / 2, -photo.natH / 2);
+      ctx.restore();
+
+      // Gambar Watermark milik foto ini
+      const wm = photo.watermark || state.watermark;
+      if (wm.enabled) {
+        drawWatermark(ctx, cw, ch, wm);
+      }
+    }
+
+    function drawWatermark(ctx, cw, ch, wmOverride) {
+      const wm = wmOverride || getActiveWatermark();
+      const wx = (wm.x / 100) * cw;
+      const wy = (wm.y / 100) * ch;
+
+      ctx.save();
+      ctx.globalAlpha = wm.opacity / 100;
+      ctx.translate(wx, wy);
+      ctx.rotate((wm.rotation * Math.PI) / 180);
+
+      if (wm.mode === 'png' && wm.pngImg) {
+        // Skala PNG secara proporsional terhadap tinggi/lebar
+        const targetWidth = (wm.size / 100) * cw * 1.4;
+        const aspect = wm.pngImg.naturalWidth / Math.max(1, wm.pngImg.naturalHeight);
+        const drawW = Math.max(80, targetWidth);
+        const drawH = drawW / aspect;
+        ctx.drawImage(wm.pngImg, -drawW / 2, -drawH / 2, drawW, drawH);
+      } else {
+        // Mode teks default meniru gambar referensi
+        const fontSize = Math.round(wm.size * 1.05);
+        ctx.font = `500 ${fontSize}px "Barlow Condensed", "Inter", sans-serif`;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        // Shadow sangat tipis supaya tetap terbaca di area terang (misal rumput/langit)
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+        ctx.shadowBlur = 4;
+        ctx.shadowOffsetX = 0;
+        ctx.shadowOffsetY = 1;
+
+        ctx.fillText(wm.text || 'COPYRIGHT©SIDEOFIMAN. ALL RIGHTS RESERVED', 0, 0);
+      }
+      ctx.restore();
+    }
+
+    function renderPreview() {
+      const photo = getActivePhoto();
+      if (!photo) return;
+      renderPhotoToCanvas(photo, previewCanvas);
+    }
+
+    // =========================================================================
+    // EXPORT & DOWNLOAD
+    // =========================================================================
+    function getExportMeta() {
+      const mime = document.getElementById('exportFormat').value;
+      const ext = mime === 'image/png' ? 'png' : 'jpg';
+      const quality = mime === 'image/jpeg' ? 0.92 : undefined;
+      return { mime, ext, quality };
+    }
+
+    function buildOutputFilename(originalName, ext) {
+      const base = originalName.replace(/\.[^/.]+$/, '');
+      return `${base}_sideofiman_story.${ext}`;
+    }
+
+    function downloadCurrent() {
+      const photo = getActivePhoto();
+      if (!photo) return;
+
+      const { mime, ext, quality } = getExportMeta();
+      const offscreen = document.createElement('canvas');
+      renderPhotoToCanvas(photo, offscreen);
+
+      offscreen.toBlob((blob) => {
+        if (!blob) return;
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = buildOutputFilename(photo.name, ext);
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showToast('Foto berhasil didownload!', 'success');
+      }, mime, quality);
+    }
+
+    async function downloadAllZip() {
+      if (!state.photos.length) return;
+      if (state.photos.length === 1) {
+        downloadCurrent();
+        return;
+      }
+
+      const btn = document.getElementById('btnDownloadAll');
+      const btnText = document.getElementById('btnDownloadAllText');
+      const oldText = btnText.textContent;
+      btn.disabled = true;
+      btnText.textContent = 'Menyiapkan ZIP...';
+
+      try {
+        const zip = new JSZip();
+        const { mime, ext, quality } = getExportMeta();
+        const offscreen = document.createElement('canvas');
+
+        for (let i = 0; i < state.photos.length; i++) {
+          const photo = state.photos[i];
+          btnText.textContent = `Memproses ${i + 1}/${state.photos.length}...`;
+          renderPhotoToCanvas(photo, offscreen);
+
+          const blob = await new Promise((resolve) =>
+            offscreen.toBlob(resolve, mime, quality)
+          );
+          if (blob) {
+            zip.file(buildOutputFilename(photo.name, ext), blob);
+          }
+        }
+
+        const zipBlob = await zip.generateAsync({ type: 'blob' });
+        const url = URL.createObjectURL(zipBlob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `sideofiman_story_${state.photos.length}fotos.zip`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showToast(`${state.photos.length} foto berhasil diexport ke ZIP!`, 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('Gagal membuat file ZIP.', 'error');
+      } finally {
+        btn.disabled = false;
+        btnText.textContent = oldText;
+      }
+    }
+  </script>
+</body>
+</html>
